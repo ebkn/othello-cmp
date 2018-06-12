@@ -7,6 +7,7 @@ final int WHITE = 2;
 final int FIELD_COLOR = #4CAF50;
 
 Stone[][] field;
+Stone[][] expectedField;
 boolean blackTurn = true;
 boolean passed = false;
 int passingTime = 0;
@@ -14,16 +15,23 @@ boolean finished = false;
 
 int blackCount = 0;
 int whiteCount = 0;
+// for static evaluation
+int blackStaticValue = 0;
+int whiteStaticValue = 0;
 
 PFont font;
+
+boolean aiEnabled = true;
 
 void setup() {
   // please set window size as SIZE * 8
   size(800, 800);
   field = new Stone[8][8];
+  expectedField = new Stone[8][8];
   for (int i=0; i<8; i++) {
     for (int j=0; j<8; j++) {
       field[i][j] = new Stone(i, j, SIZE);
+      expectedField[i][j] = new Stone(i, j, SIZE);
     }
   }
   setInitialStones();
@@ -62,6 +70,7 @@ void draw() {
       toggleTurn();
       passingTime = 0;
       setHighlightedStones();
+      passed = true;
     }
   }
   if (finished) {
@@ -79,17 +88,24 @@ void mousePressed() {
     println(x + ", " + y + " is present");
     return;
   }
-  if (!canPutAt(x, y)) {
+  if (!canPutAt(x, y, field)) {
     println(x + ", " + y + " can't be put");
     return;
   }
 
-  setStone(x, y);
-  reverseStonesBy(x, y);
+  setStone(x, y, field);
+  reverseStonesBy(x, y, field);
   toggleTurn();
 
   setHighlightedStones();
   countStones();
+
+  if (aiEnabled) {
+    autoPutStone();
+    toggleTurn();
+    setHighlightedStones();
+    countStones();
+  }
 }
 
 int currentStone() {
@@ -104,26 +120,62 @@ void toggleTurn() {
   println(blackTurn ? "[black]" : "[white]");
 }
 
-void setStone(int x, int y) {
-  if (blackTurn) field[x][y].setBlack();
-  else field[x][y].setWhite();
+void setStone(int x, int y, Stone[][] targetField) {
+  if (blackTurn) targetField[x][y].setBlack();
+  else targetField[x][y].setWhite();
 }
 
-boolean canPutAt(int x, int y) {
-  if (field[x][y].isPresent()) return false;
+void autoPutStone() {
+  int bestX = -1;
+  int bestY = -1;
+  int bestStaticValue = -100;
+  syncFieldToExpectedField();
+  for (int j=0; j<8; j++) {
+    for (int i=0; i<8; i++) {
+      if (canPutAt(i, j, expectedField)) {
+        setStone(i, j, expectedField);
+        reverseStonesBy(i, j, expectedField);
+        updateStaticValues();
+        syncFieldToExpectedField();
+
+        if (blackTurn) {
+          if (blackStaticValue < bestStaticValue) continue;
+          bestStaticValue = blackStaticValue;
+        } else {
+          println(i + " " + j);
+          println(whiteStaticValue);
+          if (whiteStaticValue < bestStaticValue) continue;
+          bestStaticValue = whiteStaticValue;
+        }
+        bestX = i;
+        bestY = j;
+      }
+    }
+  }
+  if (bestX==-1 && bestY==-1) {
+    println("pass [Auto]");
+    return;
+  }
+
+  setStone(bestX, bestY, field);
+  reverseStonesBy(bestX, bestY, field);
+}
+
+boolean canPutAt(int x, int y, Stone[][] targetField) {
+  if (targetField[x][y].isPresent()) return false;
   boolean canPut = false;
   for (int j=-1; j<=1; j++) {
     for (int i=-1; i<=1; i++) {
       if (i==0 && j==0) continue;
-      canPut = canPut || checkStone(x, y, i, j);
+      canPut = canPut || checkStone(x, y, i, j, targetField);
     }
   }
   return canPut;
 }
 
-boolean checkStone(int x, int y, int dx, int dy) {
+boolean checkStone(int x, int y, int dx, int dy, Stone[][] targetField) {
   if (x+dx<0 || x+dx>7 || y+dy<0 || y+dy>7) return false;
-  Stone nextStone = field[x+dx][y+dy];
+  Stone nextStone = targetField[x+dx][y+dy];
   if (nextStone.getStatus() != oppositeStone()) return false;
 
   for (int k=2; k<8; k++) {
@@ -131,7 +183,7 @@ boolean checkStone(int x, int y, int dx, int dy) {
     int j=y+dy*k;
     if (i<0 || i>7 || j<0 || j>7) return false;
 
-    switch (field[i][j].getStatus()) {
+    switch (targetField[i][j].getStatus()) {
       case NONE: return false;
       case BLACK:
         if (blackTurn) return true;
@@ -145,16 +197,16 @@ boolean checkStone(int x, int y, int dx, int dy) {
   return false;
 }
 
-void reverseStonesBy(int x, int y) {
+void reverseStonesBy(int x, int y, Stone[][] targetField) {
   for (int j=-1; j<=1; j++) {
     for (int i=-1; i<=1; i++) {
       if (i==0 && j==0) continue;
-      if (checkStone(x, y, i, j)) {
+      if (checkStone(x, y, i, j, targetField)) {
         for (int k=1; k<8; k++) {
           int ii=x+i*k;
           int jj=y+j*k;
-          if (ii<0 || ii>7 || jj<0 || jj>7 || field[ii][jj].getStatus() != oppositeStone()) break;
-          field[ii][jj].reverse();
+          if (ii<0 || ii>7 || jj<0 || jj>7 || targetField[ii][jj].getStatus() != oppositeStone()) break;
+          targetField[ii][jj].reverse();
         }
       }
     }
@@ -165,7 +217,7 @@ void setHighlightedStones() {
   int count = 0;
   for (int i=0; i<8; i++) {
     for (int j=0; j<8; j++) {
-      if (canPutAt(i, j)) {
+      if (canPutAt(i, j, field)) {
         field[i][j].turnOnHighlighted();
         count++;
       } else {
@@ -200,7 +252,46 @@ void countStones() {
       }
     }
   }
-  println("[white] " + whiteCount + " [black ]" + blackCount);
+  println("[white] " + whiteCount + " [black] " + blackCount);
+}
+
+void updateStaticValues() {
+  blackStaticValue = 0;
+  whiteStaticValue = 0;
+  for (int j=0; j<8; j++) {
+    for (int i=0; i<8; i++) {
+      switch (expectedField[i][j].getStatus()) {
+        case BLACK:
+          blackStaticValue += expectedField[i][j].getStaticWeight();
+          break;
+        case WHITE:
+          println("+" + expectedField[i][j].getStaticWeight());
+          whiteStaticValue += expectedField[i][j].getStaticWeight();
+          break;
+        default: break;
+      }
+    }
+  }
+}
+
+void syncFieldToExpectedField() {
+  for (int j=0; j<8; j++) {
+    for (int i=0; i<8; i++) {
+      switch (field[i][j].getStatus()) {
+        case BLACK:
+          expectedField[i][j].setBlack();
+          break;
+        case WHITE:
+          expectedField[i][j].setWhite();
+          break;
+        case NONE:
+          expectedField[i][j].setNone();
+          break;
+        default:
+          println("error type");
+      }
+    }
+  }
 }
 
 void drawDialog(String text) {
@@ -227,7 +318,7 @@ void drawFinishDialog() {
   if (blackCount == whiteCount) {
     dialog = "DRAW";
   } else {
-    char winner = blackCount > whiteCount ? "BLACK" : "WHITE";
+    String winner = blackCount > whiteCount ? "BLACK" : "WHITE";
     int winnerCount = blackCount > whiteCount ? blackCount : whiteCount;
     int looserCount = blackCount > whiteCount ? whiteCount : blackCount;
     dialog = winnerCount + "vs" + looserCount + " " + winner;

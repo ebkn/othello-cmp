@@ -26,23 +26,20 @@ class Stone {
   }
 
   public void setWhite() {
-    if (status != NONE) {
-      println("error type");
-      return;
-    }
     this.status = WHITE;
     this.turnOffHighlighted();
-    println(x + ", " + y + " : NONE to WHITE");
+    // println(x + ", " + y + " : NONE to WHITE");
   }
 
   public void setBlack() {
-    if (status != NONE) {
-      println("error type");
-      return;
-    }
     this.status = BLACK;
     this.turnOffHighlighted();
-    println(x + ", " + y + " : NONE to BLACK");
+    // println(x + ", " + y + " : NONE to BLACK");
+  }
+
+  public void setNone() {
+    this.status = NONE;
+    // println(x + ", " + y + " : set NONE");
   }
 
   public void reverse() {
@@ -51,7 +48,7 @@ class Stone {
       return;
     }
     this.status = this.status == BLACK ? WHITE : BLACK;
-    println(x + ", " + y + " : reverse to " + this.status);
+    // println(x + ", " + y + " : reverse to " + this.status);
   }
 
   public boolean isPresent() {
@@ -96,5 +93,21 @@ class Stone {
       default: println("error type");
     }
     ellipse((this.x*2+1)*this.size/2, (this.y*2+1)*this.size/2, this.stoneSize, this.stoneSize);
+  }
+
+  public int getStaticWeight() {
+    int posX = x < 4 ? x : (7-x);
+    int posY = y < 4 ? y : (7-y);
+    if (posX + posY == 0) {
+      return 30;
+    } else if (posX + posY == 1) {
+      return -12;
+    } else if (posX==1 && posY==1) {
+      return -15;
+    } else if ((posX + posY == 2) || (posX==2 && posY==2)) {
+      return 0;
+    } else {
+      return -1;
+    }
   }
 }
